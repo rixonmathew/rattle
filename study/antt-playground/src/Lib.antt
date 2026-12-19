@@ -1,0 +1,89 @@
+from Prim.Native.Nat use suc, ℕ, ◌+◌, ◌<◌, ◌≤◌
+from native.Bool use leb
+from native.Nat use add_assoc, zero-add
+from std.Bool use cond
+from std.List use List, [], ◌++◌, ◌∷◌
+from std.Path use refl, sym, ◌≡◌
+
+-- ============================================================================
+-- Level 1: Simple function + automated proof with `grind`
+-- ============================================================================
+
+pub larger : ℕ → ℕ → ℕ
+larger a b = cond (leb a b) b a
+
+-- `larger a b` is at least `a` AND at least `b`.
+pub larger_is : (a b : ℕ) → (a ≤ larger a b) × (b ≤ larger a b)
+unfolding larger
+larger_is a b = grind
+
+-- ============================================================================
+-- Level 2: Record with a mathematical invariant (like Rattle `ghost` fields)
+-- ============================================================================
+
+pub record Span : Type 0 where
+  pub lo : ℕ
+  pub hi : ℕ
+  pub ordered : lo ≤ hi
+
+pub widen : Span → Span
+widen s = record s { hi = s.hi + 1; ordered = omega s.ordered }
+
+-- Existential witness (Σ-type): between `a` and `b` when `a + 2 ≤ b`.
+pub between : (a b : ℕ) → a + 2 ≤ b → (m : ℕ) × (a < m) × (m < b)
+between a b h = (a + 1, omega, omega)
+
+-- ============================================================================
+-- Level 3: Lists and proof by induction (structural recursion)
+-- ============================================================================
+
+pub sum : List ℕ → ℕ
+sum = elim [ [] ↦ 0 | x ∷ (r → ih) ↦ x + ih ]
+
+pub sum-append : (xs ys : List ℕ) → sum (xs ++ ys) ≡ sum xs + sum ys
+unfolding sum
+sum-append [] ys = sym (zero-add (sum ys))
+sum-append (x ∷ xs) ys = simp (sum-append xs ys, add_assoc)
+
+-- ============================================================================
+-- Level 4: Recursive data type (binary tree) + induction proofs
+-- ============================================================================
+
+pub data Tree {ℓ} (A : Type ℓ) : Type ℓ where
+  leaf : Tree A
+  node : Tree A → A → Tree A → Tree A
+
+pub size {ℓ} : {A : Type ℓ} → Tree A → ℕ
+size leaf = 0
+size (node l x r) = suc (size l + size r)
+
+pub mirror {ℓ} : {A : Type ℓ} → Tree A → Tree A
+mirror leaf = leaf
+mirror (node l x r) = node (mirror r) x (mirror l)
+
+pub mirror-mirror {ℓ} : {A : Type ℓ} (t : Tree A) → mirror (mirror t) ≡ t
+unfolding mirror
+mirror-mirror leaf = refl
+mirror-mirror (node l x r) = rw (mirror-mirror l, mirror-mirror r) refl
+
+pub size-mirror {ℓ} : {A : Type ℓ} (t : Tree A) → size (mirror t) ≡ size t
+unfolding size mirror
+size-mirror leaf = refl
+size-mirror (node l x r) = omega (size-mirror l, size-mirror r)
+
+-- ============================================================================
+-- Practice Exercises (uncomment and run `antt check --allow-holes`)
+-- ============================================================================
+--
+-- Exercise 1: Prove `larger` is commutative.
+-- pub larger-comm : (a b : ℕ) → larger a b ≡ larger b a
+-- unfolding larger
+-- larger-comm a b = ?ex1
+--
+-- Exercise 2: Define `smaller` and prove `smaller a b ≤ a × smaller a b ≤ b`.
+-- pub smaller : ℕ → ℕ → ℕ
+-- smaller a b = cond (leb a b) a b
+--
+-- pub smaller_is : (a b : ℕ) → (smaller a b ≤ a) × (smaller a b ≤ b)
+-- unfolding smaller
+-- smaller_is a b = ?ex2
